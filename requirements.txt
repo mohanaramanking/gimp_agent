@@ -1,0 +1,5 @@
+# Python dependencies for GIMP-Ollama Local Agent (ollama_gimp_agent.py)
+# Install with: pip install -r requirements.txt
+# Note: All image editing is executed natively inside GIMP (no Pillow/OpenCV image manipulation).
+requests>=2.31.0
+certifi>=2024.8.30

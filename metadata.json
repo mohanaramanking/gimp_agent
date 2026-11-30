@@ -1,0 +1,6 @@
+{
+  "name": "GIMP-Ollama Local Agent Studio",
+  "description": "Local AI agent powered by Ollama that plans and executes 100% of photo editing natively inside GIMP via Script-Fu and Python-Fu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
