@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy, Download, RefreshCw, Terminal } from 'lucide-react';
 import {
   generateInstallScript,
+  generateReadmeMd,
   generateRequirementsTxt,
   generateStandalonePythonAgent,
 } from '../lib/pythonAgentTemplate';
@@ -57,7 +58,7 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
   onChangeBridgeUrl,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [osTab, setOsTab] = useState<OsKind>('macos');
+  const [osTab, setOsTab] = useState<OsKind>('windows');
 
   const agentScript = generateStandalonePythonAgent({
     ollamaUrl,
@@ -66,6 +67,7 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
     target,
   });
   const requirementsTxt = generateRequirementsTxt();
+  const readmeMd = generateReadmeMd(model);
 
   const triggerDownload = (filename: string, content: string, mime = 'text/plain;charset=utf-8') => {
     const blob = new Blob([content], { type: mime });
@@ -85,6 +87,10 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
     triggerDownload('requirements.txt', requirementsTxt);
   };
 
+  const handleDownloadReadme = () => {
+    triggerDownload('README.md', readmeMd, 'text/markdown;charset=utf-8');
+  };
+
   const handleDownloadInstaller = () => {
     if (osTab === 'windows') {
       triggerDownload('install.ps1', generateInstallScript('windows', model));
@@ -99,21 +105,30 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
     setTimeout(() => setCopiedId(null), 1600);
   };
 
-  const osInstallCommands: Record<OsKind, { depsCmd: string; pipCmd: string; note: string }> = {
+  const osInstallCommands: Record<
+    OsKind,
+    { depsCmd: string; venvCmd: string; serveCmd: string; cliCmd: string; note: string }
+  > = {
     macos: {
       depsCmd: 'brew install python ollama && brew install --cask gimp',
-      pipCmd: 'python3 -m pip install -r requirements.txt',
+      venvCmd: 'python3 -m venv venv && source venv/bin/activate && python3 -m pip install -r requirements.txt',
+      serveCmd: `python3 ollama_gimp_agent.py --serve --port 8765 --model ${model}`,
+      cliCmd: `python3 ollama_gimp_agent.py --input photo.jpg --output edited.jpg --model ${model} --prompt "Warm editorial grade, lift shadows, subtle sharpen"`,
       note: 'Requires macOS 12+ with Homebrew. GIMP installs to /Applications/GIMP.app.',
     },
     linux: {
-      depsCmd: 'sudo apt-get update && sudo apt-get install -y python3 python3-pip gimp && curl -fsSL https://ollama.com/install.sh | sh',
-      pipCmd: 'python3 -m pip install -r requirements.txt',
+      depsCmd: 'sudo apt-get update && sudo apt-get install -y python3 python3-pip python3-venv gimp && curl -fsSL https://ollama.com/install.sh | sh',
+      venvCmd: 'python3 -m venv venv && source venv/bin/activate && python3 -m pip install -r requirements.txt',
+      serveCmd: `python3 ollama_gimp_agent.py --serve --port 8765 --model ${model}`,
+      cliCmd: `python3 ollama_gimp_agent.py --input photo.jpg --output edited.jpg --model ${model} --prompt "Warm editorial grade, lift shadows, subtle sharpen"`,
       note: 'Works with GIMP 2.10 or 3.0 via apt, dnf, or Flatpak (org.gimp.GIMP).',
     },
     windows: {
       depsCmd: 'winget install -e --id Python.Python.3.12 && winget install -e --id Ollama.Ollama && winget install -e --id GIMP.GIMP',
-      pipCmd: 'python -m pip install -r requirements.txt',
-      note: 'Run in PowerShell. GIMP console binary is detected automatically in Program Files.',
+      venvCmd: 'py -m venv venv && venv\\Scripts\\activate.bat && venv\\Scripts\\python.exe -m pip install -r requirements.txt',
+      serveCmd: `venv\\Scripts\\python.exe ollama_gimp_agent.py --serve --port 8765 --model ${model}`,
+      cliCmd: `venv\\Scripts\\python.exe ollama_gimp_agent.py --input photo.jpg --output edited.jpg --model ${model} --prompt "Warm editorial grade, lift shadows, subtle sharpen"`,
+      note: 'Close and reopen cmd after winget install. Uses py and venv\\Scripts\\python.exe so it works even if python is not in PATH.',
     },
   };
 
@@ -126,9 +141,9 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
     },
     {
       id: 'req-pip',
-      title: '02. Install Python requirements',
-      cmd: osInstallCommands[osTab].pipCmd,
-      note: 'Installs requests and certifi from requirements.txt (no Pillow/OpenCV—all editing stays in GIMP).',
+      title: '02. Create & enable virtual environment, then install requirements.txt',
+      cmd: osInstallCommands[osTab].venvCmd,
+      note: 'Installs requests and certifi inside venv (no Pillow/OpenCV—all editing stays in GIMP).',
     },
     {
       id: 'pull',
@@ -139,13 +154,13 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
     {
       id: 'serve',
       title: '04. Start the Local GIMP-Ollama Bridge (connects your desktop GIMP to this UI)',
-      cmd: `${osTab === 'windows' ? 'python' : 'python3'} ollama_gimp_agent.py --serve --port 8765 --model ${model}`,
+      cmd: osInstallCommands[osTab].serveCmd,
       note: 'Exposes http://127.0.0.1:8765 so clicking Run in GIMP processes photos on your machine.',
     },
     {
       id: 'cli',
       title: '05. Or run headless CLI directly on a photo or folder',
-      cmd: `${osTab === 'windows' ? 'python' : 'python3'} ollama_gimp_agent.py --input photo.jpg --output edited.jpg --model ${model} --prompt "Warm editorial grade, lift shadows, subtle sharpen"`,
+      cmd: osInstallCommands[osTab].cliCmd,
       note: 'Add --input-dir ./raw --output-dir ./edited to batch-process entire folders inside GIMP.',
     },
   ];
@@ -159,7 +174,7 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
             Standalone Local Python Agent
           </h2>
           <p className="text-sm text-[#94A3B8] max-w-2xl">
-            Download the local agent and requirements files to run Ollama tool-calling and execute all photo edits natively inside your local GIMP installation.
+            Download the local agent, requirements, and setup guide to run Ollama tool-calling and execute all photo edits natively inside your local GIMP installation.
           </p>
         </div>
 
@@ -172,6 +187,14 @@ export const LocalRunnerView: React.FC<LocalRunnerViewProps> = ({
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isProbing ? 'animate-spin' : ''}`} />
             {isProbing ? 'Checking…' : 'Probe Bridge'}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadReadme}
+            className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#E2E8F0] bg-[#0E1116] border border-[#252B36] rounded-md hover:border-[#384254] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            README.md
           </button>
           <button
             type="button"
